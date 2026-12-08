@@ -22,6 +22,10 @@ class ArCoreSessionController(private val activity: Activity) {
     // a texture id set after the session is already running.
     private var pendingCameraTextureId: Int? = null
 
+    // Last-known state, for on-screen debugging without logcat access. Read from the GL thread.
+    @Volatile var lastStatus: String = "not started"
+        private set
+
     val isRunning: Boolean get() = session != null
 
     /** Call before start(), once the GL context (and its OES texture) exists. */
@@ -33,6 +37,7 @@ class ArCoreSessionController(private val activity: Activity) {
     fun start(onReady: () -> Unit, onError: (String) -> Unit) {
         if (activity.checkSelfPermission(android.Manifest.permission.CAMERA)
             != PackageManager.PERMISSION_GRANTED) {
+            lastStatus = "no camera permission"
             onError("Camera permission is required.")
             return
         }
@@ -41,6 +46,7 @@ class ArCoreSessionController(private val activity: Activity) {
             when (ArCoreApk.getInstance().requestInstall(activity, !installRequested)) {
                 ArCoreApk.InstallStatus.INSTALL_REQUESTED -> {
                     installRequested = true
+                    lastStatus = "waiting for ARCore install (check Play Store prompt)"
                     return
                 }
                 ArCoreApk.InstallStatus.INSTALLED -> Unit
@@ -56,16 +62,28 @@ class ArCoreSessionController(private val activity: Activity) {
             newSession.configure(config)
             newSession.resume()
             session = newSession
+            lastStatus = "session running"
             onReady()
         } catch (error: Exception) {
+            lastStatus = "start failed: ${error.javaClass.simpleName}: ${error.message}"
             onError(error.localizedMessage ?: "ARCore could not start.")
         }
     }
 
-    fun updateFrame(): Frame? = try {
-        session?.update()
-    } catch (_: Exception) {
-        null
+    fun updateFrame(): Frame? {
+        val s = session
+        if (s == null) {
+            lastStatus = "no session"
+            return null
+        }
+        return try {
+            val frame = s.update()
+            lastStatus = "tracking=${frame.camera.trackingState}"
+            frame
+        } catch (error: Exception) {
+            lastStatus = "update() threw: ${error.javaClass.simpleName}: ${error.message}"
+            null
+        }
     }
 
     fun createAnchor(hit: HitResult): Anchor = hit.createAnchor()
