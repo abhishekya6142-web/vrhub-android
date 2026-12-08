@@ -18,8 +18,17 @@ import com.google.ar.core.Session
 class ArCoreSessionController(private val activity: Activity) {
     private var session: Session? = null
     private var installRequested = false
+    // Must be set via session.setCameraTextureName() before the first resume(); ARCore ignores
+    // a texture id set after the session is already running.
+    private var pendingCameraTextureId: Int? = null
 
     val isRunning: Boolean get() = session != null
+
+    /** Call before start(), once the GL context (and its OES texture) exists. */
+    fun setCameraTexture(textureId: Int) {
+        pendingCameraTextureId = textureId
+        session?.setCameraTextureName(textureId)
+    }
 
     fun start(onReady: () -> Unit, onError: (String) -> Unit) {
         if (activity.checkSelfPermission(android.Manifest.permission.CAMERA)
@@ -38,9 +47,11 @@ class ArCoreSessionController(private val activity: Activity) {
             }
 
             val newSession = Session(activity)
+            pendingCameraTextureId?.let { newSession.setCameraTextureName(it) }
             val config = Config(newSession).apply {
-                planeFindingMode = Config.PlaneFindingMode.HORIZONTAL_AND_VERTICAL
+                planeFindingMode = Config.PlaneFindingMode.DISABLED
                 updateMode = Config.UpdateMode.LATEST_CAMERA_IMAGE
+                focusMode = Config.FocusMode.AUTO
             }
             newSession.configure(config)
             newSession.resume()
