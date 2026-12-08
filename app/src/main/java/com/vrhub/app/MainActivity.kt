@@ -203,6 +203,28 @@ class MainActivity : AppCompatActivity() {
         root.addView(label, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
             Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(12) })
+
+        // Temporary on-screen debug line (no logcat access on-device): shows ARCore's last-known
+        // state every second, so a black screen's cause is visible without a cable.
+        val debugText = TextView(this).apply {
+            setTextColor(Color.GREEN)
+            setBackgroundColor(0xAA000000.toInt())
+            textSize = 11f
+            setPadding(dp(8), dp(4), dp(8), dp(4))
+        }
+        root.addView(debugText, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            Gravity.TOP or Gravity.START).apply { topMargin = dp(12); marginStart = dp(12) })
+        val debugHandler = android.os.Handler(mainLooper)
+        val debugRunnable = object : Runnable {
+            override fun run() {
+                if (!experienceStarted) return
+                debugText.text = "ARCore: ${stereo.debugStatus()}"
+                debugHandler.postDelayed(this, 500)
+            }
+        }
+        debugHandler.post(debugRunnable)
+
         val tracker = CardboardHeadTracker(this)
         headTracker = tracker
         tracker.onPoseChanged = { yaw, pitch, roll -> stereo.setHeadPose(yaw, pitch, roll) }
