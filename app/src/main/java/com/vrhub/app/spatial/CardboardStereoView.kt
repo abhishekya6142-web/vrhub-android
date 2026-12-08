@@ -29,9 +29,10 @@ import kotlin.math.tan
  */
 class CardboardStereoView(private val activity: Activity) : GLSurfaceView(activity) {
     private val arCore = ArCoreSessionController(activity)
-    private val rendererImpl = StereoRenderer(arCore)
+    private val rendererImpl: StereoRenderer
 
     init {
+        rendererImpl = StereoRenderer(arCore) { message -> onArCoreError(message) }
         setEGLContextClientVersion(2)
         preserveEGLContextOnPause = true
         setRenderer(rendererImpl)
@@ -45,22 +46,25 @@ class CardboardStereoView(private val activity: Activity) : GLSurfaceView(activi
 
     fun recenter() = rendererImpl.recenter()
 
-    /** Starts (or resumes) the ARCore session. Call after CameraX is fully unbound. */
+    private fun onArCoreError(message: String) {
+        Log.e(TAG, "ARCore error: $message")
+        activity.runOnUiThread {
+            Toast.makeText(activity, "AR passthrough unavailable: $message", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    /**
+     * Starts (or resumes) the ARCore session. Deliberately does NOT start ARCore here: that must
+     * happen from the GL thread's onSurfaceCreated(), after the OES texture exists and is set via
+     * arCore.setCameraTexture() — starting it here on the UI thread races that setup and ARCore
+     * ends up with no camera texture bound, producing a silently black feed.
+     */
     override fun onResume() {
         super.onResume()
-        if (!arCore.isRunning) {
-            arCore.start(
-                onReady = { Log.i(TAG, "ARCore session started") },
-                onError = { message ->
-                    Log.e(TAG, "ARCore start failed: $message")
-                    activity.runOnUiThread {
-                        Toast.makeText(activity, "AR passthrough unavailable: $message", Toast.LENGTH_LONG).show()
-                    }
-                }
-            )
-        } else {
-            arCore.resume { message -> Log.e(TAG, "ARCore resume failed: $message") }
+        if (arCore.isRunning) {
+            arCore.resume { message -> onArCoreError(message) }
         }
+        // else: first run — StereoRenderer.onSurfaceCreated() starts ARCore once the texture exists.
     }
 
     override fun onPause() {
@@ -72,7 +76,10 @@ class CardboardStereoView(private val activity: Activity) : GLSurfaceView(activi
         arCore.close()
     }
 
-    private class StereoRenderer(private val arCore: ArCoreSessionController) : Renderer {
+    private class StereoRenderer(
+        private val arCore: ArCoreSessionController,
+        private val onError: (String) -> Unit
+    ) : Renderer {
         @Volatile private var yaw = 0f
         @Volatile private var pitch = 0f
         @Volatile private var roll = 0f
@@ -100,6 +107,14 @@ class CardboardStereoView(private val activity: Activity) : GLSurfaceView(activi
 
             oesTextureId = createOesTexture()
             arCore.setCameraTexture(oesTextureId)
+            // Safe to start only now: the texture exists and is already bound to the session
+            // that start() is about to create, so ARCore has somewhere to write camera frames.
+            if (!arCore.isRunning) {
+                arCore.start(
+                    onReady = { Log.i(TAG, "ARCore session started") },
+                    onError = onError
+                )
+            }
 
             val vertexShader = """
                 attribute vec2 aPosition;
