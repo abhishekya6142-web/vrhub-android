@@ -8,6 +8,9 @@ on:
       - ".github/workflows/build.yml"
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -28,6 +31,20 @@ jobs:
           mkdir -p app/src/main/assets
           curl -fL --retry 3 -o app/src/main/assets/hand_landmarker.task https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task
 
+      # versionCode = this workflow run's number: always increasing, free, and matches what
+      # UpdateManager.kt compares against the installed app's versionCode. versionName just
+      # labels the release for humans and carries no comparison logic.
+      - name: Compute version
+        id: ver
+        run: |
+          echo "code=${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+          echo "name=0.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+
+      - name: Stamp version into build.gradle.kts
+        run: |
+          sed -i "s/versionCode = .*/versionCode = ${{ steps.ver.outputs.code }}/" app/build.gradle.kts
+          sed -i "s/versionName = .*/versionName = \"${{ steps.ver.outputs.name }}\"/" app/build.gradle.kts
+
       - name: Build debug APK
         run: gradle assembleDebug
 
@@ -35,3 +52,33 @@ jobs:
         with:
           name: vrhub-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Rename APK for release
+        run: cp app/build/outputs/apk/debug/app-debug.apk vrhub-${{ steps.ver.outputs.name }}.apk
+
+      - name: Create GitHub Release with APK
+        id: release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.ver.outputs.name }}
+          name: VR Hub ${{ steps.ver.outputs.name }}
+          body: ${{ github.event.head_commit.message || 'Automated build' }}
+          files: vrhub-${{ steps.ver.outputs.name }}.apk
+
+      # UpdateManager.kt reads this file from the repo's main branch (raw.githubusercontent.com)
+      # to decide if a newer build exists and where to download it from.
+      - name: Update update.json and commit
+        run: |
+          cat > update.json << EOF
+          {
+            "versionCode": ${{ steps.ver.outputs.code }},
+            "versionName": "${{ steps.ver.outputs.name }}",
+            "apkUrl": "https://github.com/${{ github.repository }}/releases/download/v${{ steps.ver.outputs.name }}/vrhub-${{ steps.ver.outputs.name }}.apk",
+            "releaseNotes": ${{ toJSON(github.event.head_commit.message || 'Automated build') }}
+          }
+          EOF
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add update.json app/build.gradle.kts
+          git diff --cached --quiet || git commit -m "chore: bump to v${{ steps.ver.outputs.name }} [skip ci]"
+          git push
