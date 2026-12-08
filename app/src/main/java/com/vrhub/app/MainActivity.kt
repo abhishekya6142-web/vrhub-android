@@ -163,11 +163,9 @@ class MainActivity : AppCompatActivity() {
             .setTitle("Choose your experience")
             .setItems(arrayOf("Phone AR", "Cardboard VR (3D)")) { _, which ->
                 pendingCardboard = which == 1
-                if (pendingCardboard) {
-                    startCardboardExperience()
-                } else if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
+                if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
                     == PackageManager.PERMISSION_GRANTED) {
-                    startExperience()
+                    if (pendingCardboard) startCardboardExperience() else startExperience()
                 } else {
                     permLauncher.launch(Manifest.permission.CAMERA)
                 }
@@ -179,6 +177,9 @@ class MainActivity : AppCompatActivity() {
     private fun startCardboardExperience() {
         if (experienceStarted) return
         experienceStarted = true
+        // ARCore and CameraX cannot hold the camera at once; make sure Phone AR's CameraX is
+        // fully released before Cardboard's ARCore session tries to open the camera.
+        try { ProcessCameraProvider.getInstance(this).get().unbindAll() } catch (_: Exception) { }
         root.removeAllViews()
         val stereo = CardboardStereoView(this)
         cardboardView = stereo
@@ -240,6 +241,7 @@ class MainActivity : AppCompatActivity() {
         headTracker?.stop()
         headTracker = null
         cardboardView?.onPause()
+        cardboardView?.close()
         cardboardView = null
         try { ProcessCameraProvider.getInstance(this).get().unbindAll() }
         catch (_: Exception) { }
