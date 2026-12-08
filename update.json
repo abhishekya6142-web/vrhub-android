@@ -1,6 +1,6 @@
 {
-  "versionCode": 3,
-  "versionName": "0.3",
-  "apkUrl": "https://github.com/abhishekya6142-web/vrhub-android/releases/latest/download/app-release.apk",
-  "releaseNotes": "VR Hub 0.3: persistent APK signing and improved update installer handoff."
+  "versionCode": 37,
+  "versionName": "0.37",
+  "apkUrl": "https://github.com/abhishekya6142-web/vrhub-android/releases/download/v0.37/vrhub-0.37.apk",
+  "releaseNotes": "Add versioning and release steps to build workflow"
 }
