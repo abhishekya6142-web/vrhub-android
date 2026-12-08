@@ -1,6 +1,6 @@
 {
-  "versionCode": 37,
-  "versionName": "0.37",
-  "apkUrl": "https://github.com/abhishekya6142-web/vrhub-android/releases/download/v0.37/vrhub-0.37.apk",
-  "releaseNotes": "Add versioning and release steps to build workflow"
+  "versionCode": 40,
+  "versionName": "0.40",
+  "apkUrl": "https://github.com/abhishekya6142-web/vrhub-android/releases/download/v0.40/vrhub-0.40.apk",
+  "releaseNotes": "Update MainActivity.kt"
 }

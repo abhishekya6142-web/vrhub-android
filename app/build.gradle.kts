@@ -11,8 +11,8 @@ android {
         applicationId = "com.vrhub.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 37
-        versionName = "0.37"
+        versionCode = 40
+        versionName = "0.40"
     }
 
     signingConfigs {
