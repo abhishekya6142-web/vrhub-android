@@ -46,6 +46,9 @@ class CardboardStereoView(private val activity: Activity) : GLSurfaceView(activi
 
     fun recenter() = rendererImpl.recenter()
 
+    /** On-screen debug: ARCore's last-known state, for diagnosing a black screen without logcat. */
+    fun debugStatus(): String = arCore.lastStatus
+
     private fun onArCoreError(message: String) {
         Log.e(TAG, "ARCore error: $message")
         activity.runOnUiThread {
